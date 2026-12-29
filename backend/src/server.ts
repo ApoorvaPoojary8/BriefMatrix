@@ -2,7 +2,11 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { isGeminiConfigured } from './config/gemini';
+import { connectDatabase } from './config/db';
+import { MongoAnalysisRepository } from './repositories/mongoAnalysisRepository';
 import analysisRoutes from './routes/analysisRoutes';
+import projectRoutes, { requireProject } from './routes/projectRoutes';
+import { analysisService } from './services/analysisService';
 import { AppError, type ApiErrorResponse } from './types/analysis';
 
 dotenv.config();
@@ -40,9 +44,12 @@ export function createApp(): express.Express {
   // AI Analysis module endpoints:
   // POST /api/projects/:id/analyze
   // GET  /api/projects/:id/analysis
+  app.post('/api/projects/:id/analyze', requireProject);
+  app.get('/api/projects/:id/analysis', requireProject);
   app.use('/api/projects', analysisRoutes);
 
-  // NOTE FOR TEAMMATE: Mount projectRoutes and briefRoutes here once ready.
+  // Project create, list, read, update, delete
+  app.use('/api/projects', projectRoutes);
 
   app.use((_req: Request, _res: Response, next: NextFunction) => {
     next(new AppError(404, 'ROUTE_NOT_FOUND', 'Requested API endpoint does not exist.'));
@@ -105,11 +112,16 @@ if (require.main === module) {
   const port = Number.parseInt(process.env.PORT || '', 10) || DEFAULT_PORT;
   const app = createApp();
 
-  // NOTE FOR TEAMMATE: Connect to MongoDB Atlas here and pass a Mongoose-backed
-  // AnalysisRepository into `analysisService.setRepository(mongoRepo)`.
-
-  app.listen(port, () => {
-    console.log(`BriefReady AI Analysis server listening on http://localhost:${port}`);
-    console.log(`Gemini API configured: ${isGeminiConfigured() ? 'yes' : 'no'}`);
-  });
+  connectDatabase()
+    .then(() => {
+      analysisService.setRepository(new MongoAnalysisRepository());
+      app.listen(port, () => {
+        console.log(`BriefReady server listening on http://localhost:${port}`);
+        console.log(`Gemini API configured: ${isGeminiConfigured() ? 'yes' : 'no'}`);
+      });
+    })
+    .catch((error: Error) => {
+      console.error(`Could not connect to MongoDB: ${error.message}`);
+      process.exit(1);
+    });
 }
