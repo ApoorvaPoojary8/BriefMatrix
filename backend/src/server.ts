@@ -4,9 +4,12 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { isGeminiConfigured } from './config/gemini';
 import { connectDatabase } from './config/db';
 import { MongoAnalysisRepository } from './repositories/mongoAnalysisRepository';
+import { MongoBriefRepository } from './repositories/mongoBriefRepository';
 import analysisRoutes from './routes/analysisRoutes';
+import briefRoutes, { projectBriefRoutes } from './routes/briefRoutes';
 import projectRoutes, { requireProject } from './routes/projectRoutes';
 import { analysisService } from './services/analysisService';
+import { briefService } from './services/briefService';
 import { AppError, type ApiErrorResponse } from './types/analysis';
 
 dotenv.config();
@@ -36,7 +39,7 @@ export function createApp(): express.Express {
   app.get('/health', (_req: Request, res: Response) => {
     res.status(200).json({
       status: 'ok',
-      service: 'briefready-analysis-module',
+      service: 'briefready-backend',
       geminiConfigured: isGeminiConfigured(),
     });
   });
@@ -47,6 +50,15 @@ export function createApp(): express.Express {
   app.post('/api/projects/:id/analyze', requireProject);
   app.get('/api/projects/:id/analysis', requireProject);
   app.use('/api/projects', analysisRoutes);
+
+  // Brief, Checklist & Questions endpoints:
+  // POST /api/projects/:id/brief
+  // GET  /api/projects/:id/brief
+  // PUT  /api/briefs/:id
+  app.post('/api/projects/:id/brief', requireProject);
+  app.get('/api/projects/:id/brief', requireProject);
+  app.use('/api/projects', projectBriefRoutes);
+  app.use('/api/briefs', briefRoutes);
 
   // Project create, list, read, update, delete
   app.use('/api/projects', projectRoutes);
@@ -115,6 +127,7 @@ if (require.main === module) {
   connectDatabase()
     .then(() => {
       analysisService.setRepository(new MongoAnalysisRepository());
+      briefService.setRepository(new MongoBriefRepository());
       app.listen(port, () => {
         console.log(`BriefReady server listening on http://localhost:${port}`);
         console.log(`Gemini API configured: ${isGeminiConfigured() ? 'yes' : 'no'}`);
