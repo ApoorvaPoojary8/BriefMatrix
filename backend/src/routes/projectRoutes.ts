@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { Analysis } from '../models/Analysis';
+import { Brief } from '../models/Brief';
 import { Project } from '../models/Project';
 import { AppError } from '../types/analysis';
 
@@ -31,11 +32,16 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 
 const notFound = () => new AppError(404, 'PROJECT_NOT_FOUND', 'Project not found.');
 
-/** Rejects requests for projects that do not exist. */
-export async function requireProject(req: Request, _res: Response, next: NextFunction): Promise<void> {
+/** Rejects requests for projects that do not exist and exposes saved originalRequest. */
+export async function requireProject(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { id } = req.params;
-    if (!isValidObjectId(id) || !(await Project.exists({ _id: id }))) throw notFound();
+    if (!isValidObjectId(id)) throw notFound();
+    const project = await Project.findById(id).select('originalRequest').lean();
+    if (!project) throw notFound();
+    if (project.originalRequest) {
+      res.locals.projectOriginalRequest = project.originalRequest;
+    }
     next();
   } catch (error) {
     next(error);
@@ -73,7 +79,10 @@ router.patch('/:id', requireProject, handle(async (req, res) => {
 }));
 
 router.delete('/:id', requireProject, handle(async (req, res) => {
-  await Analysis.deleteOne({ projectId: req.params.id });
+  await Promise.all([
+    Brief.deleteOne({ projectId: req.params.id }),
+    Analysis.deleteOne({ projectId: req.params.id }),
+  ]);
   await Project.deleteOne({ _id: req.params.id });
   res.json({ success: true, data: { id: req.params.id } });
 }));
