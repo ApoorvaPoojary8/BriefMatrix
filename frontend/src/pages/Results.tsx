@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 
 type Level = 'high' | 'medium' | 'low';
@@ -39,6 +39,7 @@ export default function Results() {
   return (
     <>
       <h1>Analysis results</h1>
+      <Link to={`/projects/${id}/brief`} className="button">Open project brief</Link>
       <details>
         <summary>Original request</summary>
         <p className="request">{data.originalRequest}</p>
