@@ -13,7 +13,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   }
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.success) {
-    throw new Error(json?.error?.message ?? `Request failed (${res.status}).`);
+    throw Object.assign(new Error(json?.error?.message ?? `Request failed (${res.status}).`), { code: json?.error?.code });
   }
   return json.data as T;
 }
